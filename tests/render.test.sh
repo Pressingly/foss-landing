@@ -39,7 +39,7 @@ check "FOSS_LOGOUT.portal" page_contains 'portal: "https://example.test"'
 check "FOSS_LOGOUT.oauthProxy" page_contains 'oauthProxy: "https://auth.example.test/oauth2/sign_out"'
 check "FOSS_LOGOUT.cognitoLogout" page_contains 'cognitoLogout: "https://idp.example.test/logout"'
 check "FOSS_LOGOUT.cognitoClientId" page_contains 'cognitoClientId: "ci-client"'
-for app in chatwoot mautic erpnext hrms crm-frappe raven zulip; do
+for app in docmost chatwoot mautic erpnext hrms crm-frappe raven zulip; do
     check "no ${app} tile without its host" not_page_contains "class=\"app-card card-${app}\""
 done
 check "no Chatwoot pill without CHATWOOT_HOST" not_page_contains '</span>Chatwoot</span>'
@@ -49,6 +49,7 @@ check "no Frappe HR pill without HRMS_HOST" not_page_contains '</span>Frappe HR<
 check "no Frappe CRM pill without FRAPPE_CRM_HOST" not_page_contains '</span>Frappe CRM</span>'
 check "no Raven pill without RAVEN_HOST" not_page_contains '</span>Raven</span>'
 check "no Zulip pill without ZULIP_HOST" not_page_contains '</span>Zulip</span>'
+check "no Docmost pill without DOCMOST_HOST" not_page_contains '</span>Docmost</span>'
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-chatwoot.env")
 check "no {{...}} placeholders remain with CHATWOOT_HOST" no_placeholders_left
@@ -147,9 +148,29 @@ check "no closing app markers leak into the page with ZULIP_HOST" not_page_conta
 check "heading counts 6 apps with ZULIP_HOST" page_contains '>6 apps<'
 check "no Raven tile with only ZULIP_HOST" not_page_contains 'class="app-card card-raven"'
 
+page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-docmost.env")
+check "no {{...}} placeholders remain with DOCMOST_HOST" no_placeholders_left
+check "exactly 6 app cards render with DOCMOST_HOST" app_card_count_is 6
+check "Docmost card links to DOCMOST_HOST" page_contains 'href="https://docs-docmost.example.test"'
+check "Docmost card is named Docmost" page_contains '<div class="card-name">Docmost</div>'
+check "Docmost card shows the Docmost logo" page_contains '<img alt="" src="data:image/png;base64,'
+check "Docmost pill renders with DOCMOST_HOST" page_contains '</span>Docmost</span>'
+check "no Zulip tile with only DOCMOST_HOST" not_page_contains 'class="app-card card-zulip"'
+check "no app markers leak into the page with DOCMOST_HOST" not_page_contains '<!-- app:'
+check "no closing app markers leak into the page with DOCMOST_HOST" not_page_contains '<!-- /app:'
+check "heading counts 6 apps with DOCMOST_HOST" page_contains '>6 apps<'
+
+page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-docmost-replaces-outline.env")
+check "exactly 5 app cards render when Docmost replaces Outline" app_card_count_is 5
+check "Docmost card links to DOCMOST_HOST when it replaces Outline" page_contains 'href="https://docs.example.test"'
+check "no Outline tile with OUTLINE_HOST=none and DOCMOST_HOST set" not_page_contains 'class="app-card card-outline"'
+check "no Outline pill with OUTLINE_HOST=none and DOCMOST_HOST set" not_page_contains '</span>Outline</span>'
+check "Docmost pill renders when it replaces Outline" page_contains '</span>Docmost</span>'
+check "heading counts 5 apps when Docmost replaces Outline" page_contains '>5 apps<'
+
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-all.env")
 check "no {{...}} placeholders remain with all hosts" no_placeholders_left
-check "exactly 12 app cards render with all hosts" app_card_count_is 12
+check "exactly 13 app cards render with all hosts" app_card_count_is 13
 check "Chatwoot card links to CHATWOOT_HOST with all hosts" page_contains 'href="https://chatwoot.example.test"'
 check "Mautic card links to MAUTIC_HOST with all hosts" page_contains 'href="https://mautic.example.test/s/dashboard"'
 check "ERPNext card links to ERPNEXT_HOST with all hosts" page_contains 'href="https://erp.example.test/app"'
@@ -157,10 +178,12 @@ check "Frappe HR card links to HRMS_HOST with all hosts" page_contains 'href="ht
 check "Frappe CRM card links to FRAPPE_CRM_HOST with all hosts" page_contains 'href="https://crm-frappe.example.test/crm"'
 check "Raven card links to RAVEN_HOST with all hosts" page_contains 'href="https://chat-raven.example.test/raven"'
 check "Zulip card links to ZULIP_HOST with all hosts" page_contains 'href="https://zulip.example.test"'
+check "Docmost card links to DOCMOST_HOST with all hosts" page_contains 'href="https://docs-docmost.example.test"'
+check "Docmost card sits between Outline and Plane" cards_in_order card-outline card-docmost card-plane
 check "optional cards follow Zammad as Chatwoot, Mautic, ERPNext, Frappe HR, Frappe CRM, Raven, Zulip" cards_in_order card-zammad card-chatwoot card-mautic card-erpnext card-hrms card-crm-frappe card-raven card-zulip
 check "no app markers leak into the page with all hosts" not_page_contains '<!-- app:'
 check "no closing app markers leak into the page with all hosts" not_page_contains '<!-- /app:'
-check "heading counts 12 apps with all hosts" page_contains '>12 apps<'
+check "heading counts 13 apps with all hosts" page_contains '>13 apps<'
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-core-hosts.env")
 check "no {{...}} placeholders remain with core hosts set" no_placeholders_left
@@ -224,6 +247,8 @@ check "startup fails when RAVEN_HOST carries a path" \
     startup_fails_saying "RAVEN_HOST must be a bare hostname" -e RAVEN_HOST=chat-raven.example.test/raven
 check "startup fails when ZULIP_HOST carries a scheme" \
     startup_fails_saying "ZULIP_HOST must be a bare hostname" -e ZULIP_HOST=https://zulip.example.test
+check "startup fails when DOCMOST_HOST carries a scheme" \
+    startup_fails_saying "DOCMOST_HOST must be a bare hostname" -e DOCMOST_HOST=https://docs-docmost.example.test
 check "startup fails when TWENTY_HOST carries a scheme" \
     startup_fails_saying "TWENTY_HOST must be a bare hostname" -e TWENTY_HOST=https://crm.example.test
 check "startup fails when PENPOT_HOST carries a path" \
