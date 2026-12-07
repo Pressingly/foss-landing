@@ -29,6 +29,7 @@ Kubernetes alike.
 | `SMB_NAME` | `{{SMB_NAME}}` | no | `foss` |
 | `SUBDOMAIN_PREFIX` | `{{SUBDOMAIN_PREFIX}}` | no | empty |
 | `OUTLINE_HOST` | `{{OUTLINE_HOST}}` | no | `docs.<PLATFORM_DOMAIN>` (default) |
+| `DOCMOST_HOST` | `{{DOCMOST_HOST}}` | no | `docs-docmost.moneta.askii.ai` |
 | `PLANE_HOST` | `{{PLANE_HOST}}` | no | `pm.<PLATFORM_DOMAIN>` (default) |
 | `PENPOT_HOST` | `{{PENPOT_HOST}}` | no | `design.<PLATFORM_DOMAIN>` (default) |
 | `TWENTY_HOST` | `{{TWENTY_HOST}}` | no | `twenty.<PLATFORM_DOMAIN>` (default) |
@@ -47,14 +48,16 @@ Kubernetes alike.
 - `SMB_NAME` and `SUBDOMAIN_PREFIX` are accepted because the existing compose
   and Kubernetes setups pass them, but the current page has neither placeholder,
   so they have no effect.
-- `CHATWOOT_HOST`, `MAUTIC_HOST`, `ERPNEXT_HOST`, `HRMS_HOST`,
+- `DOCMOST_HOST`, `CHATWOOT_HOST`, `MAUTIC_HOST`, `ERPNEXT_HOST`, `HRMS_HOST`,
   `FRAPPE_CRM_HOST`, `RAVEN_HOST` and `ZULIP_HOST` are optional because
-  Chatwoot, Mautic, ERPNext, Frappe HR, Frappe CRM, Raven and Zulip are opt-in:
-  empty or unset drops that app's tile and pill (everything between its
-  `<!-- app:chatwoot -->`, `<!-- app:mautic -->`, `<!-- app:erpnext -->`,
-  `<!-- app:hrms -->`, `<!-- app:crm-frappe -->`, `<!-- app:raven -->` or
-  `<!-- app:zulip -->` markers). Each must be a
+  Docmost, Chatwoot, Mautic, ERPNext, Frappe HR, Frappe CRM, Raven and Zulip
+  are opt-in: empty or unset drops that app's tile and pill (everything between
+  its `<!-- app:docmost -->`, `<!-- app:chatwoot -->`, `<!-- app:mautic -->`,
+  `<!-- app:erpnext -->`, `<!-- app:hrms -->`, `<!-- app:crm-frappe -->`,
+  `<!-- app:raven -->` or `<!-- app:zulip -->` markers). Each must be a
   bare hostname, or the container exits at startup.
+- A deployment runs one wiki. One that runs Docmost sets `DOCMOST_HOST` and
+  `OUTLINE_HOST=none`, so the Docmost tile takes Outline's place.
 - `OUTLINE_HOST`, `PLANE_HOST`, `PENPOT_HOST`, `TWENTY_HOST` and `ZAMMAD_HOST`
   are the core apps' hosts. Empty or unset keeps the default shown above, so a
   deployment that does not set them renders exactly as before. Set one to a bare
@@ -110,8 +113,9 @@ The container listens on port `80`.
 
 - **Render template:** the image's own render script must leave no placeholders,
   link the five core app cards at their default or configured hosts (one fewer for
-  each set to `none`, one more for each of `CHATWOOT_HOST`, `MAUTIC_HOST`,
-  `ERPNEXT_HOST`, `HRMS_HOST`, `FRAPPE_CRM_HOST`, `RAVEN_HOST` and `ZULIP_HOST`, twelve with all seven) and fill `FOSS_LOGOUT`, and startup
+  each set to `none`, one more for each of `DOCMOST_HOST`, `CHATWOOT_HOST`,
+  `MAUTIC_HOST`, `ERPNEXT_HOST`, `HRMS_HOST`, `FRAPPE_CRM_HOST`, `RAVEN_HOST` and
+  `ZULIP_HOST`, thirteen with all eight) and fill `FOSS_LOGOUT`, and startup
   must fail when `PLATFORM_DOMAIN` or `PLATFORM_PROTOCOL` is unset or empty, or
   an app host is not a bare hostname.
 - **Container smoke:** the image starts and serves the rendered page on `/`.

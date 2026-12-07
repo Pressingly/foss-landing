@@ -37,6 +37,7 @@ resolve_host() {
 }
 
 outline_host=$(resolve_host OUTLINE_HOST "${OUTLINE_HOST:-}" "docs.$PLATFORM_DOMAIN")
+docmost_host=$(resolve_host DOCMOST_HOST "${DOCMOST_HOST:-}" "")
 plane_host=$(resolve_host PLANE_HOST "${PLANE_HOST:-}" "pm.$PLATFORM_DOMAIN")
 penpot_host=$(resolve_host PENPOT_HOST "${PENPOT_HOST:-}" "design.$PLATFORM_DOMAIN")
 twenty_host=$(resolve_host TWENTY_HOST "${TWENTY_HOST:-}" "twenty.$PLATFORM_DOMAIN")
@@ -50,13 +51,14 @@ raven_host=$(resolve_host RAVEN_HOST "${RAVEN_HOST:-}" "")
 zulip_host=$(resolve_host ZULIP_HOST "${ZULIP_HOST:-}" "")
 
 app_count=0
-for app_host in "$outline_host" "$plane_host" "$penpot_host" "$twenty_host" "$zammad_host" \
+for app_host in "$outline_host" "$docmost_host" "$plane_host" "$penpot_host" "$twenty_host" "$zammad_host" \
     "$chatwoot_host" "$mautic_host" "$erpnext_host" "$hrms_host" "$frappe_crm_host" "$raven_host" "$zulip_host"; do
     if [ -n "$app_host" ]; then app_count=$((app_count + 1)); fi
 done
 
 sed \
     -e "$(optional_app_filter outline "$outline_host")" \
+    -e "$(optional_app_filter docmost "$docmost_host")" \
     -e "$(optional_app_filter plane "$plane_host")" \
     -e "$(optional_app_filter penpot "$penpot_host")" \
     -e "$(optional_app_filter twenty "$twenty_host")" \
@@ -75,6 +77,7 @@ sed \
     -e "s|{{OIDC_LOGOUT_URI}}|$(escape_for_sed "${OIDC_LOGOUT_URI:-}")|g" \
     -e "s|{{OIDC_CLIENT_ID}}|$(escape_for_sed "${OIDC_CLIENT_ID:-}")|g" \
     -e "s|{{OUTLINE_HOST}}|$(escape_for_sed "$outline_host")|g" \
+    -e "s|{{DOCMOST_HOST}}|$(escape_for_sed "$docmost_host")|g" \
     -e "s|{{PLANE_HOST}}|$(escape_for_sed "$plane_host")|g" \
     -e "s|{{PENPOT_HOST}}|$(escape_for_sed "$penpot_host")|g" \
     -e "s|{{TWENTY_HOST}}|$(escape_for_sed "$twenty_host")|g" \
