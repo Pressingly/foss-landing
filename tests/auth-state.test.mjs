@@ -36,6 +36,8 @@ function platformResponse(url) {
       return platform.me
         ? { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(platform.me) }
         : redirect(IDP_AUTHORIZE);
+    case "example.test/api/email":
+      return { status: 202, headers: { "content-type": "application/json" }, body: "{}" };
     case "auth.example.test/oauth2/sign_out":
       return redirect(url.searchParams.get("rd"));
     case "idp.example.test/logout":
@@ -378,4 +380,46 @@ test("a back-forward restore after sign-out hides the identity", async (t) => {
   await page.waitForFunction(() => document.getElementById("auth-btn").textContent === "Login");
 
   assert.equal(await signedInUser(page), null);
+});
+
+test("a display name that is not text cannot block the collection modal", async (t) => {
+  const page = await visitSignedInAs(t, { state: "not_collected", mpass_id: MPASS_ID, display_name: 42 });
+
+  assert.deepEqual(await visibleModalPanels(page), ["form"]);
+  const user = await signedInUser(page);
+  assert.deepEqual({ label: user.label, mpassId: user.mpassId }, { label: null, mpassId: MPASS_ID });
+});
+
+test("a back-forward restore hides the previous identity until /api/me answers", async (t) => {
+  const page = await visitSignedInAs(t, { state: "verified", mpass_id: MPASS_ID, display_name: "Jane" });
+  let releaseMe;
+  const meReleased = new Promise((resolve) => { releaseMe = resolve; });
+  let markMeRequested;
+  const meRequested = new Promise((resolve) => { markMeRequested = resolve; });
+  await page.route("**/api/me", async (route) => {
+    markMeRequested();
+    await meReleased;
+    await route.continue();
+  });
+  platform.me = { state: "verified", mpass_id: "2020", display_name: "Omar" };
+
+  await restoreFromBackForwardCache(page);
+  await meRequested;
+  assert.equal(await signedInUser(page), null);
+
+  releaseMe();
+  await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Omar");
+});
+
+test("submitting a display name shows it in the header", async (t) => {
+  const page = await visitSignedInAs(t, { state: "not_collected", mpass_id: MPASS_ID });
+  platform.me = { state: "pending_verification", mpass_id: MPASS_ID, email: "jane@example.test", display_name: "Jane Doe" };
+
+  await page.fill("#email-input", "jane@example.test");
+  await page.fill("#name-input", "Jane Doe");
+  await page.check("#consent-check");
+  await page.click("#email-submit-btn");
+  await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Jane Doe");
+
+  assert.equal((await signedInUser(page)).initials, "JD");
 });

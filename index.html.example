@@ -1420,14 +1420,22 @@
         return firstLetter(words[0]) + firstLetter(words[words.length - 1]);
     }
 
+    function textOrEmpty(value) {
+        return typeof value === "string" ? value : "";
+    }
+
     function signedInIdentity(me) {
         if (!me) return null;
-        const name = me.display_name || "";
-        const verifiedEmail = me.state === "verified" ? me.email || "" : "";
+        const name = textOrEmpty(me.display_name);
+        const verifiedEmail = me.state === "verified" ? textOrEmpty(me.email) : "";
         const label = name || verifiedEmail;
-        const mpassId = me.mpass_id || "";
+        const mpassId = textOrEmpty(me.mpass_id);
         if (!label && !mpassId) return null;
         return { label, mpassId, initials: initialsOf(name) };
+    }
+
+    async function refreshSignedInUser() {
+        showSignedInUser(signedInIdentity(await fetchEmailState()));
     }
 
     function showSignedInUser(identity) {
@@ -1643,6 +1651,7 @@
         submitBtn.removeAttribute("aria-disabled");
         submitBtn.textContent = originalLabel;
         showPendingModal(email);
+        refreshSignedInUser();
     }
 
     // Same gap as submitEmail: no feedback while the request is in flight
@@ -1783,7 +1792,6 @@
 
         if (loggedIn) {
             const me = await fetchEmailState();
-            showSignedInUser(signedInIdentity(me));
             if (isHeldState(me?.state)) {
                 showHoldModal(me.email);
             } else if (me?.state === "not_collected") {
@@ -1797,15 +1805,17 @@
             if (redirectedToCollect && !isHeldState(me?.state)) {
                 document.getElementById("collect-reason").style.display = "block";
             }
+            showSignedInUser(signedInIdentity(me));
         }
     });
 
     // bfcache restore: DOMContentLoaded doesn't fire, so re-evaluate here too.
     window.addEventListener("pageshow", async (event) => {
         if (event.persisted) {
+            showSignedInUser(null);
             const loggedIn = await detectAuthState();
             setButtonState(loggedIn);
-            showSignedInUser(loggedIn ? signedInIdentity(await fetchEmailState()) : null);
+            if (loggedIn) await refreshSignedInUser();
         }
     });
 })();
