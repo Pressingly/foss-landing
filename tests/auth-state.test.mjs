@@ -36,6 +36,8 @@ function platformResponse(url) {
       return platform.me
         ? { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(platform.me) }
         : redirect(IDP_AUTHORIZE);
+    case "example.test/api/email":
+      return { status: 202, headers: { "content-type": "application/json" }, body: "{}" };
     case "auth.example.test/oauth2/sign_out":
       return redirect(url.searchParams.get("rd"));
     case "idp.example.test/logout":
@@ -262,4 +264,162 @@ test("without IdP logout config a denial shows the banner but keeps Login", asyn
   assert.match(state.banner, /Access Denied/);
   assert.equal(state.bannerAction, null);
   assert.equal(state.marker, null);
+});
+
+const MPASS_ID = "1020010000027870";
+
+function signedInUser(page) {
+  return page.evaluate(() => {
+    const visible = (id) => {
+      const element = document.getElementById(id);
+      return element.checkVisibility() ? element : null;
+    };
+    const pill = visible("signed-in-user");
+    if (!pill) return null;
+    return {
+      label: visible("signed-in-name")?.textContent ?? null,
+      mpassId: visible("signed-in-mpass") ? document.getElementById("signed-in-mpass-id").textContent : null,
+      initials: visible("signed-in-initials")?.textContent ?? null,
+      personIcon: Boolean(visible("signed-in-person-icon")),
+      nameChildElements: document.getElementById("signed-in-name").childElementCount,
+      pillRightOfButton:
+        pill.getBoundingClientRect().left >= document.getElementById("auth-btn").getBoundingClientRect().right,
+    };
+  });
+}
+
+const identityCases = [
+  {
+    title: "a verified user with a name sees the name, initials and mPass ID",
+    me: { state: "verified", mpass_id: MPASS_ID, email: "jane@example.test", display_name: "Jane van Doe" },
+    expected: { label: "Jane van Doe", mpassId: MPASS_ID, initials: "JD", personIcon: false },
+  },
+  {
+    title: "a verified user without a name sees the verified email",
+    me: { state: "verified", mpass_id: MPASS_ID, email: "jane@example.test" },
+    expected: { label: "jane@example.test", mpassId: MPASS_ID, initials: null, personIcon: true },
+  },
+  {
+    title: "an unverified email is never shown",
+    me: { state: "pending_verification", mpass_id: MPASS_ID, email: "typo@example.test" },
+    expected: { label: null, mpassId: MPASS_ID, initials: null, personIcon: true },
+  },
+  {
+    title: "a user who has given no email sees only the mPass ID",
+    me: { state: "not_collected", mpass_id: MPASS_ID },
+    expected: { label: null, mpassId: MPASS_ID, initials: null, personIcon: true },
+  },
+  {
+    title: "an /api/me without the mPass ID still shows the name",
+    me: { state: "verified", email: "jane@example.test", display_name: "Jane" },
+    expected: { label: "Jane", mpassId: null, initials: "J", personIcon: false },
+  },
+];
+
+for (const { title, me, expected } of identityCases) {
+  test(title, async (t) => {
+    const page = await visitSignedInAs(t, me);
+
+    const user = await signedInUser(page);
+    assert.deepEqual(
+      { label: user.label, mpassId: user.mpassId, initials: user.initials, personIcon: user.personIcon },
+      expected,
+    );
+    assert.ok(user.pillRightOfButton, "the identity pill sits to the right of the auth button");
+  });
+}
+
+test("a display name is rendered as text, never as markup", async (t) => {
+  const markup = '<img src=x onerror="window.injected=1">';
+  const page = await visitSignedInAs(t, { state: "verified", mpass_id: MPASS_ID, display_name: markup });
+
+  const user = await signedInUser(page);
+  assert.equal(user.label, markup);
+  assert.equal(user.nameChildElements, 0);
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+});
+
+test("a signed-out visitor sees no identity", async (t) => {
+  const page = await openPortal(t, pages.withIdp);
+  platform.me = { state: "verified", mpass_id: MPASS_ID, display_name: "Jane" };
+  await visit(page);
+  await page.waitForLoadState("networkidle");
+
+  assert.equal((await portalState(page)).button, "Login");
+  assert.equal(await signedInUser(page), null);
+});
+
+test("a failed /api/me keeps the logout offer but shows no identity", async (t) => {
+  const page = await visitSignedInAs(t, undefined);
+
+  assert.equal((await portalState(page)).button, LOGOUT_LABEL);
+  assert.ok(hitEndpoints().includes("example.test/api/me"));
+  assert.equal(await signedInUser(page), null);
+});
+
+const restoreFromBackForwardCache = (page) =>
+  page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+
+test("a back-forward restore shows whoever is signed in now", async (t) => {
+  const page = await visitSignedInAs(t, { state: "verified", mpass_id: MPASS_ID, display_name: "Jane" });
+  platform.me = { state: "verified", mpass_id: "2020", display_name: "Omar" };
+
+  await restoreFromBackForwardCache(page);
+  await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Omar");
+
+  assert.equal((await signedInUser(page)).mpassId, "2020");
+});
+
+test("a back-forward restore after sign-out hides the identity", async (t) => {
+  const page = await visitSignedInAs(t, { state: "verified", mpass_id: MPASS_ID, display_name: "Jane" });
+  assert.ok(await signedInUser(page));
+  platform.proxyAuthStatus = 401;
+  await page.evaluate(() => localStorage.removeItem("foss_cognito_alive_ts"));
+
+  await restoreFromBackForwardCache(page);
+  await page.waitForFunction(() => document.getElementById("auth-btn").textContent === "Login");
+
+  assert.equal(await signedInUser(page), null);
+});
+
+test("a display name that is not text cannot block the collection modal", async (t) => {
+  const page = await visitSignedInAs(t, { state: "not_collected", mpass_id: MPASS_ID, display_name: 42 });
+
+  assert.deepEqual(await visibleModalPanels(page), ["form"]);
+  const user = await signedInUser(page);
+  assert.deepEqual({ label: user.label, mpassId: user.mpassId }, { label: null, mpassId: MPASS_ID });
+});
+
+test("a back-forward restore hides the previous identity until /api/me answers", async (t) => {
+  const page = await visitSignedInAs(t, { state: "verified", mpass_id: MPASS_ID, display_name: "Jane" });
+  let releaseMe;
+  const meReleased = new Promise((resolve) => { releaseMe = resolve; });
+  let markMeRequested;
+  const meRequested = new Promise((resolve) => { markMeRequested = resolve; });
+  await page.route("**/api/me", async (route) => {
+    markMeRequested();
+    await meReleased;
+    await route.continue();
+  });
+  platform.me = { state: "verified", mpass_id: "2020", display_name: "Omar" };
+
+  await restoreFromBackForwardCache(page);
+  await meRequested;
+  assert.equal(await signedInUser(page), null);
+
+  releaseMe();
+  await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Omar");
+});
+
+test("submitting a display name shows it in the header", async (t) => {
+  const page = await visitSignedInAs(t, { state: "not_collected", mpass_id: MPASS_ID });
+  platform.me = { state: "pending_verification", mpass_id: MPASS_ID, email: "jane@example.test", display_name: "Jane Doe" };
+
+  await page.fill("#email-input", "jane@example.test");
+  await page.fill("#name-input", "Jane Doe");
+  await page.check("#consent-check");
+  await page.click("#email-submit-btn");
+  await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Jane Doe");
+
+  assert.equal((await signedInUser(page)).initials, "JD");
 });

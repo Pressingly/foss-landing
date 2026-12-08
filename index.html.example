@@ -441,10 +441,17 @@
   /* ══════════════════════════════
      AUTH BUTTON (hero top-right) + TOAST
   ══════════════════════════════ */
-  .auth-btn {
+  .hero-auth {
     position: absolute;
     top: 20px;
     right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 2;
+  }
+  .hero-auth [hidden] { display: none; }
+  .auth-btn {
     background: rgba(255,255,255,0.08);
     color: #fff;
     border: 1px solid var(--hero-border);
@@ -457,7 +464,6 @@
     cursor: pointer;
     transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     min-width: 130px;
-    z-index: 2;
   }
   .auth-btn:hover:not(:disabled) { transform: translateY(-1px); }
   .auth-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
@@ -471,8 +477,44 @@
     border-color: transparent;
   }
   .auth-btn-logout:hover:not(:disabled) { background: #b91c1c; }
+  .signed-in-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 6px 6px 14px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px;
+    background: rgba(255,255,255,0.04);
+    text-align: right;
+  }
+  .signed-in-text { display: flex; flex-direction: column; min-width: 0; }
+  .signed-in-name {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .signed-in-mpass { color: #9fb0cc; font-size: 12px; white-space: nowrap; }
+  .signed-in-mpass-id { color: #c7d2e4; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .signed-in-avatar {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--hero-dim);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .signed-in-avatar.has-initials { background: var(--accent); }
   @media (max-width: 640px) {
-    .auth-btn { position: static; margin-top: 20px; display: inline-block; }
+    .hero-auth { position: static; margin-top: 20px; flex-wrap: wrap; justify-content: center; }
   }
 
   .toast {
@@ -752,7 +794,19 @@
 
 <!-- ─── HERO ─── -->
 <header class="hero">
-  <button type="button" id="auth-btn" class="auth-btn" disabled>Checking session...</button>
+  <div class="hero-auth">
+    <button type="button" id="auth-btn" class="auth-btn" disabled>Checking session...</button>
+    <div id="signed-in-user" class="signed-in-user" hidden>
+      <div class="signed-in-text">
+        <span id="signed-in-name" class="signed-in-name"></span>
+        <span id="signed-in-mpass" class="signed-in-mpass">mPass ID <span id="signed-in-mpass-id" class="signed-in-mpass-id"></span></span>
+      </div>
+      <span id="signed-in-avatar" class="signed-in-avatar" aria-hidden="true">
+        <span id="signed-in-initials"></span>
+        <span id="signed-in-person-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg></span>
+      </span>
+    </div>
+  </div>
   <div class="hero-inner">
 
     <div class="org-logo">
@@ -1358,6 +1412,57 @@
         }
     }
 
+    function initialsOf(name) {
+        const words = name.trim().split(/\s+/).filter(Boolean);
+        const firstLetter = (word) => Array.from(word)[0].toUpperCase();
+        if (words.length === 0) return "";
+        if (words.length === 1) return firstLetter(words[0]);
+        return firstLetter(words[0]) + firstLetter(words[words.length - 1]);
+    }
+
+    function textOrEmpty(value) {
+        return typeof value === "string" ? value : "";
+    }
+
+    function signedInIdentity(me) {
+        if (!me) return null;
+        const name = textOrEmpty(me.display_name);
+        const verifiedEmail = me.state === "verified" ? textOrEmpty(me.email) : "";
+        const label = name || verifiedEmail;
+        const mpassId = textOrEmpty(me.mpass_id);
+        if (!label && !mpassId) return null;
+        return { label, mpassId, initials: initialsOf(name) };
+    }
+
+    async function refreshSignedInUser() {
+        showSignedInUser(signedInIdentity(await fetchEmailState()));
+    }
+
+    function showSignedInUser(identity) {
+        const pill = document.getElementById("signed-in-user");
+        if (!pill) return;
+        pill.hidden = !identity;
+        if (!identity) return;
+
+        const name = document.getElementById("signed-in-name");
+        name.textContent = identity.label;
+        name.title = identity.label;
+        name.hidden = !identity.label;
+
+        document.getElementById("signed-in-mpass-id").textContent = identity.mpassId;
+        document.getElementById("signed-in-mpass").hidden = !identity.mpassId;
+
+        showAvatar(identity.initials);
+    }
+
+    function showAvatar(initials) {
+        const initialsElement = document.getElementById("signed-in-initials");
+        initialsElement.textContent = initials;
+        initialsElement.hidden = !initials;
+        document.getElementById("signed-in-person-icon").hidden = Boolean(initials);
+        document.getElementById("signed-in-avatar").classList.toggle("has-initials", Boolean(initials));
+    }
+
     // `prefillEmail` is passed only by the "change it" control, so the user
     // corrects a typo instead of retyping the whole address -- the mistake is
     // usually one character, and retyping from scratch is how you get a second
@@ -1546,6 +1651,7 @@
         submitBtn.removeAttribute("aria-disabled");
         submitBtn.textContent = originalLabel;
         showPendingModal(email);
+        refreshSignedInUser();
     }
 
     // Same gap as submitEmail: no feedback while the request is in flight
@@ -1699,14 +1805,17 @@
             if (redirectedToCollect && !isHeldState(me?.state)) {
                 document.getElementById("collect-reason").style.display = "block";
             }
+            showSignedInUser(signedInIdentity(me));
         }
     });
 
     // bfcache restore: DOMContentLoaded doesn't fire, so re-evaluate here too.
     window.addEventListener("pageshow", async (event) => {
         if (event.persisted) {
+            showSignedInUser(null);
             const loggedIn = await detectAuthState();
             setButtonState(loggedIn);
+            if (loggedIn) await refreshSignedInUser();
         }
     });
 })();
