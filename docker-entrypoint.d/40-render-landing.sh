@@ -5,6 +5,7 @@ set -eu
 : "${PLATFORM_PROTOCOL:?PLATFORM_PROTOCOL is required}"
 
 template=/usr/share/landing/index.html.example
+buzz_template=/usr/share/landing/buzz.html.example
 html_dir=/usr/share/nginx/html
 
 escape_for_sed() {
@@ -15,6 +16,23 @@ require_bare_host() {
     case "$2" in
         *[!A-Za-z0-9.:-]*) echo "$1 must be a bare hostname (no scheme, path or spaces)" >&2; exit 1 ;;
     esac
+}
+
+# A download link lands in an href, so it must be https and free of anything
+# that could close the attribute or start markup.
+require_download_url() {
+    case "$2" in
+        '') return 0 ;;
+        https://*) ;;
+        *) echo "$1 must be an https:// URL" >&2; exit 1 ;;
+    esac
+    case "$2" in
+        *[!A-Za-z0-9._~:/?#@!\$\&\(\)*+,\;=%-]*) echo "$1 must contain only A-Z a-z 0-9 and -._~:/?#@!\$&()*+,;=%" >&2; exit 1 ;;
+    esac
+}
+
+escape_for_html_attribute() {
+    printf '%s' "$1" | sed -e 's/&/\&amp;/g'
 }
 
 # Dropping an unset app's tile keeps a deployment from linking to a host that does not exist.
@@ -50,9 +68,18 @@ frappe_crm_host=$(resolve_host FRAPPE_CRM_HOST "${FRAPPE_CRM_HOST:-}" "")
 raven_host=$(resolve_host RAVEN_HOST "${RAVEN_HOST:-}" "")
 zulip_host=$(resolve_host ZULIP_HOST "${ZULIP_HOST:-}" "")
 
+buzz_macos_arm64_url=${BUZZ_DOWNLOAD_MACOS_ARM64_URL:-}
+buzz_macos_x64_url=${BUZZ_DOWNLOAD_MACOS_X64_URL:-}
+require_download_url BUZZ_DOWNLOAD_MACOS_ARM64_URL "$buzz_macos_arm64_url"
+require_download_url BUZZ_DOWNLOAD_MACOS_X64_URL "$buzz_macos_x64_url"
+# The Buzz tile opens the download page, so it shows only with something to download.
+buzz_page=""
+if [ -n "$buzz_macos_arm64_url$buzz_macos_x64_url" ]; then buzz_page="/buzz/"; fi
+
 app_count=0
 for app_host in "$outline_host" "$docmost_host" "$plane_host" "$penpot_host" "$twenty_host" "$zammad_host" \
-    "$chatwoot_host" "$mautic_host" "$erpnext_host" "$hrms_host" "$frappe_crm_host" "$raven_host" "$zulip_host"; do
+    "$chatwoot_host" "$mautic_host" "$erpnext_host" "$hrms_host" "$frappe_crm_host" "$raven_host" "$zulip_host" \
+    "$buzz_page"; do
     if [ -n "$app_host" ]; then app_count=$((app_count + 1)); fi
 done
 
@@ -70,6 +97,7 @@ sed \
     -e "$(optional_app_filter crm-frappe "$frappe_crm_host")" \
     -e "$(optional_app_filter raven "$raven_host")" \
     -e "$(optional_app_filter zulip "$zulip_host")" \
+    -e "$(optional_app_filter buzz "$buzz_page")" \
     -e "s|{{PROTOCOL}}|$(escape_for_sed "$PLATFORM_PROTOCOL")|g" \
     -e "s|{{DOMAIN}}|$(escape_for_sed "$PLATFORM_DOMAIN")|g" \
     -e "s|{{SMB_NAME}}|$(escape_for_sed "${SMB_NAME:-}")|g" \
@@ -93,3 +121,20 @@ sed \
     "$template" > "$html_dir/index.html.tmp"
 
 mv "$html_dir/index.html.tmp" "$html_dir/index.html"
+
+render_buzz_page() {
+    mkdir -p "$html_dir/buzz"
+    sed \
+        -e "$(optional_app_filter buzz-macos-arm64 "$buzz_macos_arm64_url")" \
+        -e "$(optional_app_filter buzz-macos-x64 "$buzz_macos_x64_url")" \
+        -e "s|{{BUZZ_DOWNLOAD_MACOS_ARM64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_arm64_url")")|g" \
+        -e "s|{{BUZZ_DOWNLOAD_MACOS_X64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_x64_url")")|g" \
+        "$buzz_template" > "$html_dir/buzz/index.html.tmp"
+    mv "$html_dir/buzz/index.html.tmp" "$html_dir/buzz/index.html"
+}
+
+if [ -n "$buzz_page" ]; then
+    render_buzz_page
+else
+    rm -rf "$html_dir/buzz"
+fi

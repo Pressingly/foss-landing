@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Download Buzz</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --navy:         #0f1623;
+    --accent:       #3b7ff5;
+    --hero-muted:   #6b7e9f;
+    --bg:           #f1f3f7;
+    --surface:      #ffffff;
+    --border-light: #e4e8ef;
+    --text-head:    #0f1623;
+    --text-body:    #4b5563;
+    --text-meta:    #9ca3af;
+  }
+
+  body {
+    background: var(--bg);
+    font-family: 'DM Sans', sans-serif;
+    color: var(--text-body);
+  }
+
+  .hero {
+    background: var(--navy);
+    padding: 48px 24px 40px;
+    text-align: center;
+  }
+
+  .back-link {
+    display: inline-block;
+    color: var(--hero-muted);
+    font-size: 13px; font-weight: 600;
+    text-decoration: none;
+    margin-bottom: 24px;
+  }
+  .back-link:hover { color: #f0f4ff; }
+
+  .hero h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 34px;
+    color: #f0f4ff;
+    letter-spacing: -1px;
+    margin-bottom: 10px;
+  }
+
+  .hero p {
+    font-size: 15px; color: var(--hero-muted);
+    line-height: 1.5;
+    max-width: 560px; margin: 0 auto;
+  }
+
+  .page-body {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 32px 24px 48px;
+  }
+
+  .downloads {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+
+  .download-btn {
+    display: inline-flex; flex-direction: column; align-items: center;
+    min-width: 220px;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 12px;
+    padding: 14px 20px;
+    text-decoration: none;
+    font-weight: 600; font-size: 15px;
+    box-shadow: 0 4px 14px rgba(59,127,245,0.25);
+  }
+  .download-btn:hover { background: #2f6de0; }
+  .download-btn small { font-weight: 500; font-size: 12px; opacity: 0.85; margin-top: 2px; }
+
+  .step-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 20px 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    margin-bottom: 14px;
+  }
+
+  .step-card h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px; font-weight: 700;
+    color: var(--text-head);
+    margin-bottom: 8px;
+  }
+
+  .step-card p, .step-card li {
+    font-size: 13.5px; line-height: 1.6;
+  }
+
+  .step-card ul { padding-left: 18px; }
+
+  .step-card strong { color: var(--text-head); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <a class="back-link" href="/">&larr; Back to Launchpad</a>
+  <h1>Download Buzz</h1>
+  <p>Team chat as a desktop app, with AI agents that run on your Mac. Buzz signs you in with your SSO account, so there is no separate password.</p>
+</header>
+
+<div class="page-body">
+
+  <div class="downloads">
+    <!-- app:buzz-macos-arm64 -->
+    <a class="download-btn" href="{{BUZZ_DOWNLOAD_MACOS_ARM64_URL}}" rel="noopener noreferrer">
+      Download for Mac
+      <small>Apple silicon (M1 and later)</small>
+    </a>
+    <!-- /app:buzz-macos-arm64 -->
+    <!-- app:buzz-macos-x64 -->
+    <a class="download-btn" href="{{BUZZ_DOWNLOAD_MACOS_X64_URL}}" rel="noopener noreferrer">
+      Download for Mac
+      <small>Intel</small>
+    </a>
+    <!-- /app:buzz-macos-x64 -->
+  </div>
+
+  <div class="step-card">
+    <h2>1. Remove any other Buzz first</h2>
+    <p>This build installs as <strong>Buzz</strong>, the same name as Block's public Buzz app, and replaces it. If you already have Buzz installed, quit it and move it to the Trash before you install this one.</p>
+  </div>
+
+  <div class="step-card">
+    <h2>2. Install and sign in</h2>
+    <ul>
+      <li>Open the downloaded package and follow the installer.</li>
+      <li>On first launch Buzz opens your browser to sign in with SSO. After you sign in, the browser hands you back to Buzz.</li>
+      <li>You land in your team's workspace with everyone who has signed in.</li>
+    </ul>
+  </div>
+
+  <div class="step-card">
+    <h2>3. AI agents</h2>
+    <p>Agents run on your Mac and need an Askii key for their model calls. The installer tries to set one up after its own sign-in step; if that step does not finish, chat still works and agents wait for a key, so ask your team admin for one.</p>
+  </div>
+
+</div>
+
+</body>
+</html>
