@@ -111,20 +111,20 @@
 <header class="hero">
   <a class="back-link" href="/">&larr; Back to Launchpad</a>
   <h1>Download Buzz</h1>
-  <p>Team chat with AI agents, as a desktop app. Buzz signs you in with your SSO account, so there is no separate password.</p>
+  <p>Team chat as a desktop app, with AI agents that run on your Mac. Buzz signs you in with your SSO account, so there is no separate password.</p>
 </header>
 
 <div class="page-body">
 
   <div class="downloads">
     <!-- app:buzz-macos-arm64 -->
-    <a class="download-btn" href="{{BUZZ_MACOS_ARM64_URL}}" rel="noopener noreferrer">
+    <a class="download-btn" href="{{BUZZ_DOWNLOAD_MACOS_ARM64_URL}}" rel="noopener noreferrer">
       Download for Mac
       <small>Apple silicon (M1 and later)</small>
     </a>
     <!-- /app:buzz-macos-arm64 -->
     <!-- app:buzz-macos-x64 -->
-    <a class="download-btn" href="{{BUZZ_MACOS_X64_URL}}" rel="noopener noreferrer">
+    <a class="download-btn" href="{{BUZZ_DOWNLOAD_MACOS_X64_URL}}" rel="noopener noreferrer">
       Download for Mac
       <small>Intel</small>
     </a>
@@ -147,7 +147,7 @@
 
   <div class="step-card">
     <h2>3. AI agents</h2>
-    <p>Agents run on your Mac and use your Askii key for their model calls. If an agent cannot reach Askii, contact your team admin.</p>
+    <p>Agents run on your Mac and need an Askii key for their model calls. The installer tries to set one up after its own sign-in step; if that step does not finish, chat still works and agents wait for a key, so ask your team admin for one.</p>
   </div>
 
 </div>

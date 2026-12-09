@@ -41,8 +41,8 @@ Kubernetes alike.
 | `FRAPPE_CRM_HOST` | `{{FRAPPE_CRM_HOST}}` | no | `crm-frappe.moneta.askii.ai` |
 | `RAVEN_HOST` | `{{RAVEN_HOST}}` | no | `chat-raven.moneta.askii.ai` |
 | `ZULIP_HOST` | `{{ZULIP_HOST}}` | no | `chat-zulip.moneta.askii.ai` |
-| `BUZZ_DOWNLOAD_MACOS_ARM64_URL` | `{{BUZZ_MACOS_ARM64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-arm64.pkg` |
-| `BUZZ_DOWNLOAD_MACOS_X64_URL` | `{{BUZZ_MACOS_X64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-x86_64.pkg` |
+| `BUZZ_DOWNLOAD_MACOS_ARM64_URL` | `{{BUZZ_DOWNLOAD_MACOS_ARM64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-arm64.pkg` |
+| `BUZZ_DOWNLOAD_MACOS_X64_URL` | `{{BUZZ_DOWNLOAD_MACOS_X64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-x86_64.pkg` |
 
 - The container exits at startup if a required variable is unset or empty.
 - Unset optional variables render as an empty string, except the five core app
@@ -66,8 +66,8 @@ Kubernetes alike.
   `BUZZ_DOWNLOAD_MACOS_X64_URL` (Intel) adds the Buzz tile and pill and renders
   that page with one download button per URL that is set. With neither set
   there is no tile, no pill and no `/buzz/` page. Each must be an `https://` URL
-  without quotes, spaces, angle brackets, braces or backslashes, or the
-  container exits at startup.
+  made only of `A-Z a-z 0-9` and `-._~:/?#@!$&()*+,;=%` (percent-encode
+  anything else), or the container exits at startup.
 - `OUTLINE_HOST`, `PLANE_HOST`, `PENPOT_HOST`, `TWENTY_HOST` and `ZAMMAD_HOST`
   are the core apps' hosts. Empty or unset keeps the default shown above, so a
   deployment that does not set them renders exactly as before. Set one to a bare

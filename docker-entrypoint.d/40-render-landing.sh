@@ -27,7 +27,7 @@ require_download_url() {
         *) echo "$1 must be an https:// URL" >&2; exit 1 ;;
     esac
     case "$2" in
-        *[!A-Za-z0-9._~:/?#@!\$\&\(\)*+,\;=%-]*) echo "$1 must be a URL without quotes, spaces, angle brackets or backslashes" >&2; exit 1 ;;
+        *[!A-Za-z0-9._~:/?#@!\$\&\(\)*+,\;=%-]*) echo "$1 must contain only A-Z a-z 0-9 and -._~:/?#@!\$&()*+,;=%" >&2; exit 1 ;;
     esac
 }
 
@@ -127,8 +127,8 @@ render_buzz_page() {
     sed \
         -e "$(optional_app_filter buzz-macos-arm64 "$buzz_macos_arm64_url")" \
         -e "$(optional_app_filter buzz-macos-x64 "$buzz_macos_x64_url")" \
-        -e "s|{{BUZZ_MACOS_ARM64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_arm64_url")")|g" \
-        -e "s|{{BUZZ_MACOS_X64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_x64_url")")|g" \
+        -e "s|{{BUZZ_DOWNLOAD_MACOS_ARM64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_arm64_url")")|g" \
+        -e "s|{{BUZZ_DOWNLOAD_MACOS_X64_URL}}|$(escape_for_sed "$(escape_for_html_attribute "$buzz_macos_x64_url")")|g" \
         "$buzz_template" > "$html_dir/buzz/index.html.tmp"
     mv "$html_dir/buzz/index.html.tmp" "$html_dir/buzz/index.html"
 }

@@ -209,11 +209,23 @@ check "no download markers leak into the Buzz page" not_page_contains '<!-- app:
 check "no closing download markers leak into the Buzz page" not_page_contains '<!-- /app:'
 
 page=$(render_buzz_page "$fixtures/sample-all.env")
-check "Buzz page links both macOS packages with all hosts" page_contains 'href="https://downloads.example.test/buzz-x64.pkg"'
+check "Buzz page links the Apple silicon package with all hosts" page_contains 'href="https://downloads.example.test/buzz-arm64.pkg"'
+check "Buzz page links the Intel package with all hosts" page_contains 'href="https://downloads.example.test/buzz-x64.pkg"'
 check "Buzz page shows the Intel button with all hosts" page_contains '<small>Intel</small>'
+
+page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-buzz-x64.env")
+check "Buzz card renders with only the Intel URL" page_contains 'class="app-card card-buzz"'
+check "heading counts 6 apps with only the Intel URL" page_contains '>6 apps<'
+page=$(render_buzz_page "$fixtures/sample-buzz-x64.env")
+check "no Apple silicon button with only the Intel URL" not_page_contains 'Apple silicon'
+check "Buzz page links the Intel package with only the Intel URL" page_contains 'href="https://downloads.example.test/buzz-x64.pkg"'
 
 page=$(render_buzz_page "$fixtures/sample.env")
 check "no Buzz page without a Buzz download URL" page_contains 'NO_BUZZ_PAGE'
+
+page=$(docker run --rm --env-file "$fixtures/sample-buzz.env" --entrypoint sh "$image" -c \
+    '/docker-entrypoint.d/40-render-landing.sh && unset BUZZ_DOWNLOAD_MACOS_ARM64_URL && /docker-entrypoint.d/40-render-landing.sh && if [ -e /usr/share/nginx/html/buzz ]; then echo STALE_BUZZ_PAGE; else echo NO_BUZZ_PAGE; fi')
+check "a re-render without a Buzz download URL removes the old Buzz page" page_contains 'NO_BUZZ_PAGE'
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-core-hosts.env")
 check "no {{...}} placeholders remain with core hosts set" no_placeholders_left
@@ -282,9 +294,9 @@ check "startup fails when DOCMOST_HOST carries a scheme" \
 check "startup fails when a Buzz download URL is not https" \
     startup_fails_saying "BUZZ_DOWNLOAD_MACOS_ARM64_URL must be an https:// URL" -e BUZZ_DOWNLOAD_MACOS_ARM64_URL=http://downloads.example.test/buzz.pkg
 check "startup fails when a Buzz download URL carries a quote" \
-    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must be a URL without quotes" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/x" onmouseover="x'
+    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must contain only" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/x" onmouseover="x'
 check "startup fails when a Buzz download URL carries an angle bracket" \
-    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must be a URL without quotes" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/<script>'
+    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must contain only" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/<script>'
 check "startup fails when TWENTY_HOST carries a scheme" \
     startup_fails_saying "TWENTY_HOST must be a bare hostname" -e TWENTY_HOST=https://crm.example.test
 check "startup fails when PENPOT_HOST carries a path" \
