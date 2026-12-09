@@ -260,6 +260,7 @@
   .card-crm-frappe { --card-stripe: #ef0bf5; }
   .card-raven     { --card-stripe: #5b5bd6; }
   .card-zulip     { --card-stripe: #6492fe; }
+  .card-buzz      { --card-stripe: #e6e62e; }
 
   .card-icon-wrap {
     width: 38px; height: 38px;
@@ -285,6 +286,7 @@
   .card-crm-frappe .card-icon-wrap { background: rgba(239,11,245,0.1); }
   .card-raven     .card-icon-wrap { background: rgba(91,91,214,0.1);  }
   .card-zulip     .card-icon-wrap { background: rgba(100,146,254,0.1); }
+  .card-buzz      .card-icon-wrap { background: rgba(23,23,23,0.9);    }
 
   .card-category {
     font-size: 10.5px; font-weight: 600;
@@ -304,6 +306,7 @@
   .card-crm-frappe .card-category { color: #b008b4; }
   .card-raven     .card-category { color: #4545b0; }
   .card-zulip     .card-category { color: #4a6fd4; }
+  .card-buzz      .card-category { color: #7a7a12; }
 
   .card-name {
     font-family: 'Syne', sans-serif;
@@ -868,6 +871,10 @@
       <!-- app:zulip -->
       <span class="app-pill"><span class="app-pill-dot"></span>Zulip</span>
       <!-- /app:zulip -->
+
+      <!-- app:buzz -->
+      <span class="app-pill"><span class="app-pill-dot"></span>Buzz</span>
+      <!-- /app:buzz -->
     </div>
 
     <div class="auth-badge">
@@ -1103,6 +1110,21 @@
       </div>
     </a>
     <!-- /app:zulip -->
+
+    <!-- app:buzz -->
+    <a class="app-card card-buzz" href="/buzz/">
+      <div class="card-icon-wrap"><img alt="" src="data:image/png;base64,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"></div>
+      <div class="card-category">Desktop Chat + AI Agents</div>
+      <div class="card-name">Buzz</div>
+      <div class="card-desc">Team chat with AI agents in a desktop app for macOS: download it and sign in with SSO</div>
+      <div class="card-link">
+        Download
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14M12 5l7 7-7 7"/>
+        </svg>
+      </div>
+    </a>
+    <!-- /app:buzz -->
 
   </div>
 

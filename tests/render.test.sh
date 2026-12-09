@@ -39,7 +39,7 @@ check "FOSS_LOGOUT.portal" page_contains 'portal: "https://example.test"'
 check "FOSS_LOGOUT.oauthProxy" page_contains 'oauthProxy: "https://auth.example.test/oauth2/sign_out"'
 check "FOSS_LOGOUT.cognitoLogout" page_contains 'cognitoLogout: "https://idp.example.test/logout"'
 check "FOSS_LOGOUT.cognitoClientId" page_contains 'cognitoClientId: "ci-client"'
-for app in docmost chatwoot mautic erpnext hrms crm-frappe raven zulip; do
+for app in docmost chatwoot mautic erpnext hrms crm-frappe raven zulip buzz; do
     check "no ${app} tile without its host" not_page_contains "class=\"app-card card-${app}\""
 done
 check "no Chatwoot pill without CHATWOOT_HOST" not_page_contains '</span>Chatwoot</span>'
@@ -50,6 +50,7 @@ check "no Frappe CRM pill without FRAPPE_CRM_HOST" not_page_contains '</span>Fra
 check "no Raven pill without RAVEN_HOST" not_page_contains '</span>Raven</span>'
 check "no Zulip pill without ZULIP_HOST" not_page_contains '</span>Zulip</span>'
 check "no Docmost pill without DOCMOST_HOST" not_page_contains '</span>Docmost</span>'
+check "no Buzz pill without a Buzz download URL" not_page_contains '</span>Buzz</span>'
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-chatwoot.env")
 check "no {{...}} placeholders remain with CHATWOOT_HOST" no_placeholders_left
@@ -170,7 +171,7 @@ check "heading counts 5 apps when Docmost replaces Outline" page_contains '>5 ap
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-all.env")
 check "no {{...}} placeholders remain with all hosts" no_placeholders_left
-check "exactly 13 app cards render with all hosts" app_card_count_is 13
+check "exactly 14 app cards render with all hosts" app_card_count_is 14
 check "Chatwoot card links to CHATWOOT_HOST with all hosts" page_contains 'href="https://chatwoot.example.test"'
 check "Mautic card links to MAUTIC_HOST with all hosts" page_contains 'href="https://mautic.example.test/s/dashboard"'
 check "ERPNext card links to ERPNEXT_HOST with all hosts" page_contains 'href="https://erp.example.test/app"'
@@ -183,7 +184,36 @@ check "Docmost card sits between Outline and Plane" cards_in_order card-outline 
 check "optional cards follow Zammad as Chatwoot, Mautic, ERPNext, Frappe HR, Frappe CRM, Raven, Zulip" cards_in_order card-zammad card-chatwoot card-mautic card-erpnext card-hrms card-crm-frappe card-raven card-zulip
 check "no app markers leak into the page with all hosts" not_page_contains '<!-- app:'
 check "no closing app markers leak into the page with all hosts" not_page_contains '<!-- /app:'
-check "heading counts 13 apps with all hosts" page_contains '>13 apps<'
+check "heading counts 14 apps with all hosts" page_contains '>14 apps<'
+check "Buzz card follows Zulip with all hosts" cards_in_order card-zulip card-buzz
+
+render_buzz_page() {
+    docker run --rm --env-file "$1" --entrypoint sh "$image" \
+        -c '/docker-entrypoint.d/40-render-landing.sh && if [ -e /usr/share/nginx/html/buzz ]; then cat /usr/share/nginx/html/buzz/index.html; else echo NO_BUZZ_PAGE; fi'
+}
+
+page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-buzz.env")
+check "exactly 6 app cards render with a Buzz download URL" app_card_count_is 6
+check "Buzz card opens the download page" page_contains '<a class="app-card card-buzz" href="/buzz/">'
+check "Buzz pill renders with a Buzz download URL" page_contains '</span>Buzz</span>'
+check "heading counts 6 apps with a Buzz download URL" page_contains '>6 apps<'
+check "no app markers leak into the page with a Buzz download URL" not_page_contains '<!-- app:'
+
+page=$(render_buzz_page "$fixtures/sample-buzz.env")
+check "no {{...}} placeholders remain on the Buzz page" no_placeholders_left
+check "Buzz page links the Apple silicon package with & escaped" \
+    page_contains 'href="https://downloads.example.test/buzz-arm64.pkg?sig=a&amp;exp=1"'
+check "no Intel button without BUZZ_DOWNLOAD_MACOS_X64_URL" not_page_contains '<small>Intel</small>'
+check "Buzz page tells users to remove any other Buzz first" page_contains 'Remove any other Buzz first'
+check "no download markers leak into the Buzz page" not_page_contains '<!-- app:'
+check "no closing download markers leak into the Buzz page" not_page_contains '<!-- /app:'
+
+page=$(render_buzz_page "$fixtures/sample-all.env")
+check "Buzz page links both macOS packages with all hosts" page_contains 'href="https://downloads.example.test/buzz-x64.pkg"'
+check "Buzz page shows the Intel button with all hosts" page_contains '<small>Intel</small>'
+
+page=$(render_buzz_page "$fixtures/sample.env")
+check "no Buzz page without a Buzz download URL" page_contains 'NO_BUZZ_PAGE'
 
 page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/sample-core-hosts.env")
 check "no {{...}} placeholders remain with core hosts set" no_placeholders_left
@@ -249,6 +279,12 @@ check "startup fails when ZULIP_HOST carries a scheme" \
     startup_fails_saying "ZULIP_HOST must be a bare hostname" -e ZULIP_HOST=https://zulip.example.test
 check "startup fails when DOCMOST_HOST carries a scheme" \
     startup_fails_saying "DOCMOST_HOST must be a bare hostname" -e DOCMOST_HOST=https://docs-docmost.example.test
+check "startup fails when a Buzz download URL is not https" \
+    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_ARM64_URL must be an https:// URL" -e BUZZ_DOWNLOAD_MACOS_ARM64_URL=http://downloads.example.test/buzz.pkg
+check "startup fails when a Buzz download URL carries a quote" \
+    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must be a URL without quotes" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/x" onmouseover="x'
+check "startup fails when a Buzz download URL carries an angle bracket" \
+    startup_fails_saying "BUZZ_DOWNLOAD_MACOS_X64_URL must be a URL without quotes" -e 'BUZZ_DOWNLOAD_MACOS_X64_URL=https://d.example.test/<script>'
 check "startup fails when TWENTY_HOST carries a scheme" \
     startup_fails_saying "TWENTY_HOST must be a bare hostname" -e TWENTY_HOST=https://crm.example.test
 check "startup fails when PENPOT_HOST carries a path" \

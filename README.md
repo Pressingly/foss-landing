@@ -41,6 +41,8 @@ Kubernetes alike.
 | `FRAPPE_CRM_HOST` | `{{FRAPPE_CRM_HOST}}` | no | `crm-frappe.moneta.askii.ai` |
 | `RAVEN_HOST` | `{{RAVEN_HOST}}` | no | `chat-raven.moneta.askii.ai` |
 | `ZULIP_HOST` | `{{ZULIP_HOST}}` | no | `chat-zulip.moneta.askii.ai` |
+| `BUZZ_DOWNLOAD_MACOS_ARM64_URL` | `{{BUZZ_MACOS_ARM64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-arm64.pkg` |
+| `BUZZ_DOWNLOAD_MACOS_X64_URL` | `{{BUZZ_MACOS_X64_URL}}` (Buzz page) | no | `https://downloads.example.com/Buzz-x86_64.pkg` |
 
 - The container exits at startup if a required variable is unset or empty.
 - Unset optional variables render as an empty string, except the five core app
@@ -58,6 +60,14 @@ Kubernetes alike.
   bare hostname, or the container exits at startup.
 - A deployment runs one wiki. One that runs Docmost sets `DOCMOST_HOST` and
   `OUTLINE_HOST=none`, so the Docmost tile takes Outline's place.
+- Buzz has no web client, so its tile opens a download page on the portal itself,
+  `/buzz/`, rendered from `buzz.html.example`. Setting either
+  `BUZZ_DOWNLOAD_MACOS_ARM64_URL` (Apple silicon) or
+  `BUZZ_DOWNLOAD_MACOS_X64_URL` (Intel) adds the Buzz tile and pill and renders
+  that page with one download button per URL that is set. With neither set
+  there is no tile, no pill and no `/buzz/` page. Each must be an `https://` URL
+  without quotes, spaces, angle brackets, braces or backslashes, or the
+  container exits at startup.
 - `OUTLINE_HOST`, `PLANE_HOST`, `PENPOT_HOST`, `TWENTY_HOST` and `ZAMMAD_HOST`
   are the core apps' hosts. Empty or unset keeps the default shown above, so a
   deployment that does not set them renders exactly as before. Set one to a bare
@@ -115,10 +125,13 @@ The container listens on port `80`.
   link the five core app cards at their default or configured hosts (one fewer for
   each set to `none`, one more for each of `DOCMOST_HOST`, `CHATWOOT_HOST`,
   `MAUTIC_HOST`, `ERPNEXT_HOST`, `HRMS_HOST`, `FRAPPE_CRM_HOST`, `RAVEN_HOST` and
-  `ZULIP_HOST`, thirteen with all eight) and fill `FOSS_LOGOUT`, and startup
-  must fail when `PLATFORM_DOMAIN` or `PLATFORM_PROTOCOL` is unset or empty, or
-  an app host is not a bare hostname.
-- **Container smoke:** the image starts and serves the rendered page on `/`.
+  `ZULIP_HOST`, and one for a Buzz download URL, fourteen with all of them) and
+  fill `FOSS_LOGOUT`, render the Buzz page only with a download URL, and startup
+  must fail when `PLATFORM_DOMAIN` or `PLATFORM_PROTOCOL` is unset or empty, an
+  app host is not a bare hostname, or a Buzz download URL is not a plain
+  `https://` URL.
+- **Container smoke:** the image starts and serves the rendered page on `/`, and
+  serves `/buzz/` only when a Buzz download URL is set.
 - **Auth state:** Playwright drives the rendered page against a local server that
   stands in for oauth2-proxy, the IdP and `/api/me`, covering login, logout and
   the access-denied account switch.
