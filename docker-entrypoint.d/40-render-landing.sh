@@ -4,6 +4,16 @@ set -eu
 : "${PLATFORM_DOMAIN:?PLATFORM_DOMAIN is required}"
 : "${PLATFORM_PROTOCOL:?PLATFORM_PROTOCOL is required}"
 
+case "${LANDING_SHARED_MODE:-}" in
+    [Tt][Rr][Uu][Ee])
+        shared_mode=true
+        : "${OIDC_LOGOUT_URI:?OIDC_LOGOUT_URI is required with LANDING_SHARED_MODE}"
+        : "${OIDC_CLIENT_ID:?OIDC_CLIENT_ID is required with LANDING_SHARED_MODE}"
+        ;;
+    ''|[Ff][Aa][Ll][Ss][Ee]) shared_mode=false ;;
+    *) echo "LANDING_SHARED_MODE must be true or false" >&2; exit 1 ;;
+esac
+
 template=/usr/share/landing/index.html.example
 html_dir=/usr/share/nginx/html
 
@@ -18,16 +28,29 @@ require_bare_host() {
 }
 
 # Dropping an unset app's tile keeps a deployment from linking to a host that does not exist.
+# In shared mode every tile stays, inert, for the page to pick from.
 optional_app_filter() {
-    if [ -n "$2" ]; then
+    if [ "$shared_mode" = true ]; then
+        printf '%s' 's/<!-- app:'"$1"' -->/<template data-app="'"$1"'">/;s/<!-- \/app:'"$1"' -->/<\/template>/'
+    elif [ -n "$2" ]; then
         printf '%s' '/<!-- \/\{0,1\}app:'"$1"' -->/d'
     else
         printf '%s' '/<!-- app:'"$1"' -->/,/<!-- \/app:'"$1"' -->/d'
     fi
 }
 
+shared_mode_filter() {
+    if [ "$shared_mode" = true ]; then
+        printf '%s' '/<!-- \/\{0,1\}shared-mode -->/d'
+    else
+        printf '%s' '/<!-- shared-mode -->/,/<!-- \/shared-mode -->/d'
+    fi
+}
+
 # Empty counts as unset because compose passes `${VAR:-}` through as an empty string.
 resolve_host() {
+    # No tile has an address of its own in shared mode; /api/smb brings it.
+    if [ "$shared_mode" = true ]; then printf 'app.invalid'; return; fi
     require_bare_host "$1" "$2"
     case "$2" in
         [Nn][Oo][Nn][Ee]) printf '' ;;
@@ -56,7 +79,10 @@ for app_host in "$outline_host" "$docmost_host" "$plane_host" "$penpot_host" "$t
     if [ -n "$app_host" ]; then app_count=$((app_count + 1)); fi
 done
 
+if [ "$shared_mode" = true ]; then app_count=0; fi
+
 sed \
+    -e "$(shared_mode_filter)" \
     -e "$(optional_app_filter outline "$outline_host")" \
     -e "$(optional_app_filter docmost "$docmost_host")" \
     -e "$(optional_app_filter plane "$plane_host")" \

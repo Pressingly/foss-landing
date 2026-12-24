@@ -41,6 +41,7 @@ Kubernetes alike.
 | `FRAPPE_CRM_HOST` | `{{FRAPPE_CRM_HOST}}` | no | `crm-frappe.moneta.askii.ai` |
 | `RAVEN_HOST` | `{{RAVEN_HOST}}` | no | `chat-raven.moneta.askii.ai` |
 | `ZULIP_HOST` | `{{ZULIP_HOST}}` | no | `chat-zulip.moneta.askii.ai` |
+| `LANDING_SHARED_MODE` | none | no | `true`, see [Shared mode](#shared-mode) |
 
 - The container exits at startup if a required variable is unset or empty.
 - Unset optional variables render as an empty string, except the five core app
@@ -75,6 +76,30 @@ Kubernetes alike.
   `/raven` on `RAVEN_HOST`.
 - Values must be single-line. They are inserted literally, including `&`, `|`
   and `\`, and trailing newlines are stripped.
+
+## Shared mode
+
+`LANDING_SHARED_MODE=true` lets one page serve several organizations. Unset, empty or
+`false` renders exactly the page described above, with none of the code below.
+
+- Every tile is in the page as an inert `<template>`. The page asks `GET /api/smb` on its
+  own host and shows only the apps in the answer, at the addresses in the answer:
+  `{"name": "Acme", "apps": {"plane": "https://pm.acme.example.com"}}`. The keys are the
+  names in the `<!-- app:... -->` markers; an app without a tile is not shown.
+- The server must take the organization from the session. The page sends nothing that
+  names one, and what it shows is no access control: each app's own route still has to be.
+- The `*_HOST` variables are ignored.
+- `OIDC_LOGOUT_URI` and `OIDC_CLIENT_ID` are required. They name the OIDC end-session
+  endpoint of the sign-in service, called with `client_id` and
+  `post_logout_redirect_uri=<portal>/`, after `/oauth2/sign_out` on the portal's own host.
+- The portal itself is expected behind sign-in, with `/oauth2/*` and `/api/*` on its host.
+
+| `/api/smb` answers | The page shows |
+|---|---|
+| 200 | the apps, or "No apps yet" |
+| 401, or a redirect to the login | "Your session has ended", with Sign in |
+| 403 | "No access with this account", with Sign out / switch account |
+| anything else, or nothing | "Your apps can't be loaded right now", with Try again |
 
 ## Running locally
 
@@ -121,7 +146,7 @@ The container listens on port `80`.
 - **Container smoke:** the image starts and serves the rendered page on `/`.
 - **Auth state:** Playwright drives the rendered page against a local server that
   stands in for oauth2-proxy, the IdP and `/api/me`, covering login, logout and
-  the access-denied account switch.
+  the access-denied account switch, and shared mode with each answer of `/api/smb`.
 
 To run them locally:
 
@@ -135,7 +160,9 @@ npm ci && npx playwright install --only-shell chromium
 mkdir -p .rendered
 ./render-page.sh foss-landing:ci fixtures/browser.env > .rendered/with-idp.html
 ./render-page.sh foss-landing:ci fixtures/browser-no-idp.env > .rendered/without-idp.html
-LANDING_PAGE=.rendered/with-idp.html LANDING_PAGE_NO_IDP=.rendered/without-idp.html npm test
+./render-page.sh foss-landing:ci fixtures/browser-shared.env > .rendered/shared.html
+LANDING_PAGE=.rendered/with-idp.html LANDING_PAGE_NO_IDP=.rendered/without-idp.html \
+  LANDING_PAGE_SHARED=.rendered/shared.html npm test
 ```
 
 ## Releases

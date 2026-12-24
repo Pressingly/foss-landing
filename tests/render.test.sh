@@ -215,6 +215,22 @@ check "no Chatwoot pill with CHATWOOT_HOST=none" not_page_contains '</span>Chatw
 check "no link to a host named none" not_page_contains 'https://none'
 check "heading counts 5 apps with CHATWOOT_HOST=none" page_contains '>5 apps<'
 
+for name in sample sample-all; do
+    page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/$name.env")
+    for text in shared-mode '<template' data-app /api/smb apps-notice app.invalid; do
+        check "no '$text' with shared mode off ($name)" not_page_contains "$text"
+    done
+done
+
+page=$("$(dirname "$0")/render-page.sh" "$image" "$fixtures/browser-shared.env")
+template_count_is() { [[ $(grep -c '<template data-app="' <<<"$page") -eq $1 ]]; }
+check "no {{...}} placeholders remain in shared mode" no_placeholders_left
+check "every tile and pill is an inert template in shared mode" template_count_is 26
+check "no app markers leak into the page in shared mode" not_page_contains '<!-- app:'
+check "no shared-mode markers leak into the page" not_page_contains 'shared-mode -->'
+check "no tile has an address of its own in shared mode" not_page_contains '://docs.example.test'
+check "shared mode asks /api/smb" page_contains 'fetch("/api/smb"'
+
 startup_fails_naming() {
     local variable=$1
     shift
@@ -259,6 +275,12 @@ check "startup fails when OUTLINE_HOST carries a quote" \
     startup_fails_saying "OUTLINE_HOST must be a bare hostname" -e 'OUTLINE_HOST=d.example.test" onmouseover="x'
 check "startup fails when PLANE_HOST carries a scheme" \
     startup_fails_saying "PLANE_HOST must be a bare hostname" -e PLANE_HOST=https://pm.example.test
+check "startup fails when LANDING_SHARED_MODE is neither true nor false" \
+    startup_fails_saying "LANDING_SHARED_MODE must be true or false" -e LANDING_SHARED_MODE=yes
+check "startup fails in shared mode without OIDC_LOGOUT_URI" \
+    startup_fails_saying "OIDC_LOGOUT_URI is required" -e LANDING_SHARED_MODE=true -e OIDC_CLIENT_ID=ci-client
+check "startup fails in shared mode without OIDC_CLIENT_ID" \
+    startup_fails_saying "OIDC_CLIENT_ID is required" -e LANDING_SHARED_MODE=true -e OIDC_LOGOUT_URI=https://signin.example.test/logout
 check "startup fails when PLATFORM_DOMAIN is unset" \
     startup_fails_naming PLATFORM_DOMAIN -e PLATFORM_PROTOCOL=https
 check "startup fails when PLATFORM_DOMAIN is empty" \

@@ -16,7 +16,7 @@ const LOGOUT_LABEL = "Log out of all apps";
 const DENIED_PATH = "/?login_error=access_denied&reason=not_corporate";
 
 const renderedPage = (variable) => readFileSync(process.env[variable] ?? assert.fail(`${variable} is not set`), "utf8");
-const pages = { withIdp: renderedPage("LANDING_PAGE"), withoutIdp: renderedPage("LANDING_PAGE_NO_IDP") };
+const pages = { withIdp: renderedPage("LANDING_PAGE"), withoutIdp: renderedPage("LANDING_PAGE_NO_IDP"), shared: renderedPage("LANDING_PAGE_SHARED") };
 
 let platform;
 let server;
@@ -38,6 +38,11 @@ function platformResponse(url) {
         : redirect(IDP_AUTHORIZE);
     case "example.test/api/email":
       return { status: 202, headers: { "content-type": "application/json" }, body: "{}" };
+    case "example.test/api/smb":
+      return platform.smb ?? { status: 404 };
+    case "signin.example.test/logout":
+      return { status: 200, headers: { "content-type": "text/html" }, body: "signed out" };
+    case "example.test/oauth2/sign_out":
     case "auth.example.test/oauth2/sign_out":
       return redirect(url.searchParams.get("rd"));
     case "idp.example.test/logout":
@@ -422,4 +427,200 @@ test("submitting a display name shows it in the header", async (t) => {
   await page.waitForFunction(() => document.getElementById("signed-in-name").textContent === "Jane Doe");
 
   assert.equal((await signedInUser(page)).initials, "JD");
+});
+
+// Shared mode: the page serves several organizations and asks /api/smb which apps to show.
+
+const smbAnswer = (body, status = 200) => ({
+  status,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const ACME = smbAnswer({
+  name: "Acme",
+  apps: { plane: "http://pm.acme.example.test:8181", twenty: "http://crm.acme.example.test:8181" },
+});
+const GLOBEX = smbAnswer({
+  name: "Globex",
+  apps: { plane: "http://pm.globex.example.test:8181", erpnext: "http://erp.globex.example.test:8181" },
+});
+const VERIFIED = { state: "verified", mpass_id: MPASS_ID, email: "jane@example.test", display_name: "Jane Doe" };
+
+async function visitShared(t, smb, me = VERIFIED) {
+  const page = await openPortal(t, pages.shared);
+  Object.assign(platform, { proxyAuthStatus: 202, me, smb });
+  await visit(page);
+  await page.waitForLoadState("networkidle");
+  return page;
+}
+
+function sharedState(page) {
+  return page.evaluate(() => {
+    const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) =>
+      element.checkVisibility({ visibilityProperty: true }));
+    const text = (selector) => shown(selector)[0]?.textContent.trim() ?? null;
+    return {
+      cards: shown(".cards-grid .app-card").map((card) => [card.querySelector(".card-name").textContent, card.href]),
+      pills: shown(".app-pills .app-pill").map((pill) => pill.textContent),
+      count: text(".section-heading-count"),
+      organization: text(".org-name"),
+      notice: text("#apps-notice-title"),
+      noticeButton: text("#apps-notice-btn"),
+      button: document.getElementById("auth-btn").textContent,
+    };
+  });
+}
+
+const NO_APPS = { cards: [], pills: [], count: null, organization: null };
+
+test("shared mode shows exactly the apps of the person's organization", async (t) => {
+  const page = await visitShared(t, ACME);
+
+  assert.deepEqual(await sharedState(page), {
+    cards: [["Plane", "http://pm.acme.example.test:8181/"], ["Twenty", "http://crm.acme.example.test:8181/"]],
+    pills: ["Plane", "Twenty"],
+    count: "2 apps",
+    organization: "Acme",
+    notice: null,
+    noticeButton: null,
+    button: LOGOUT_LABEL,
+  });
+  assert.equal((await signedInUser(page)).label, "Jane Doe");
+  assert.deepEqual(await visibleModalPanels(page), []);
+});
+
+test("shared mode sends nothing that names an organization and keeps the path of an app", async (t) => {
+  const page = await visitShared(t, GLOBEX);
+
+  assert.deepEqual((await sharedState(page)).cards, [
+    ["Plane", "http://pm.globex.example.test:8181/"],
+    ["ERPNext", "http://erp.globex.example.test:8181/app"],
+  ]);
+  const asked = platform.hits.filter((hit) => hit.endpoint === "example.test/api/smb");
+  assert.deepEqual(asked.map((hit) => hit.url.search), [""]);
+});
+
+test("shared mode shows the organization's name as text", async (t) => {
+  const name = '<img src=x onerror="window.injected=1">';
+  const page = await visitShared(t, smbAnswer({ name, apps: { plane: "http://pm.acme.example.test:8181" } }));
+
+  assert.equal((await sharedState(page)).organization, name);
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+});
+
+test("shared mode shows no app before /api/smb answers", async (t) => {
+  const page = await openPortal(t, pages.shared);
+  Object.assign(platform, { proxyAuthStatus: 202, me: VERIFIED, smb: ACME });
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/smb", async (route) => { await released; await route.continue(); });
+  await page.goto(PORTAL);
+
+  assert.deepEqual(await sharedState(page), {
+    ...NO_APPS, notice: "Loading your apps...", noticeButton: null, button: "Checking session...",
+  });
+  release();
+  await page.waitForFunction(() => document.body.dataset.apps === "ready");
+});
+
+for (const { title, smb, expected } of [
+  {
+    title: "a person whose organization has no access",
+    smb: smbAnswer({ error: "smb_access_denied" }, 403),
+    expected: { notice: "No access with this account", noticeButton: SWITCH_LABEL, button: SWITCH_LABEL },
+  },
+  {
+    title: "a failed lookup",
+    smb: smbAnswer({ error: "verification_service_unavailable" }, 503),
+    expected: { notice: "Your apps can't be loaded right now", noticeButton: "Try again", button: SWITCH_LABEL },
+  },
+  {
+    title: "an answer that is not the expected JSON",
+    smb: { status: 200, headers: { "content-type": "text/html" }, body: "<html>" },
+    expected: { notice: "Your apps can't be loaded right now", noticeButton: "Try again", button: SWITCH_LABEL },
+  },
+  {
+    title: "an expired session (redirect to the login)",
+    smb: redirect(IDP_AUTHORIZE),
+    expected: { notice: "Your session has ended", noticeButton: "Sign in", button: "Login" },
+  },
+  {
+    title: "an expired session (401)",
+    smb: { status: 401 },
+    expected: { notice: "Your session has ended", noticeButton: "Sign in", button: "Login" },
+  },
+]) {
+  test(`shared mode explains ${title} and asks for no email`, async (t) => {
+    const page = await visitShared(t, smb, { state: "not_collected", mpass_id: MPASS_ID });
+
+    assert.deepEqual(await sharedState(page), { ...NO_APPS, ...expected });
+    assert.deepEqual(await visibleModalPanels(page), []);
+    assert.ok(!hitEndpoints().includes("idp.example.test/oauth2/authorize"));
+  });
+}
+
+test("shared mode tells an organization without apps so", async (t) => {
+  const page = await visitShared(t, smbAnswer({ name: "Acme", apps: {} }));
+
+  assert.deepEqual(await sharedState(page), { ...NO_APPS, notice: "No apps yet", noticeButton: null, button: LOGOUT_LABEL });
+});
+
+test("shared mode: Try again loads the apps once they can be read", async (t) => {
+  const page = await visitShared(t, smbAnswer({}, 503));
+  platform.smb = ACME;
+
+  await page.click("#apps-notice-btn");
+  await page.waitForFunction(() => document.body.dataset.apps === "ready");
+
+  assert.equal((await sharedState(page)).cards.length, 2);
+});
+
+test("shared mode: Sign in after an expired session starts the oauth2-proxy flow", async (t) => {
+  const page = await visitShared(t, { status: 401 });
+
+  await page.click("#apps-notice-btn");
+  await page.waitForURL("**/oauth2/start?**");
+  assert.equal(new URL(page.url()).searchParams.get("rd"), PORTAL);
+});
+
+for (const { title, smb, selector } of [
+  { title: "the header button", smb: ACME, selector: "#auth-btn" },
+  { title: "the no-access notice", smb: smbAnswer({}, 403), selector: "#apps-notice-btn" },
+]) {
+  test(`shared mode: ${title} ends the session on the portal host and at the sign-in service`, async (t) => {
+    const page = await visitShared(t, smb);
+    platform.hits.length = 0;
+
+    await page.click(selector);
+    await page.waitForURL("http://signin.example.test:8181/logout?**");
+
+    const [signOut, endSession] = platform.hits;
+    assert.equal(signOut.endpoint, "example.test/oauth2/sign_out");
+    assert.deepEqual(Object.fromEntries(endSession.url.searchParams), {
+      client_id: CLIENT_ID, post_logout_redirect_uri: PORTAL_ROOT,
+    });
+
+    await visit(page);  // signed in again
+    assert.ok(!(await portalState(page)).toasts.includes("You have been logged out."));
+  });
+}
+
+test("shared mode: a back-forward restore drops the previous organization's apps", async (t) => {
+  const page = await visitShared(t, ACME);
+  platform.smb = GLOBEX;
+
+  await restoreFromBackForwardCache(page);
+  await page.waitForFunction(() => document.querySelector(".org-name").textContent === "Globex");
+  assert.ok((await sharedState(page)).cards.every(([, href]) => href.includes(".globex.")));
+
+  platform.smb = { status: 401 };
+  await restoreFromBackForwardCache(page);
+  await page.waitForFunction(() => document.body.dataset.apps === "expired");
+  assert.deepEqual((await sharedState(page)).cards, []);
+});
+
+test("shared mode still collects a missing email address", async (t) => {
+  const page = await visitShared(t, ACME, { state: "not_collected", mpass_id: MPASS_ID });
+
+  assert.deepEqual(await visibleModalPanels(page), ["form"]);
 });
