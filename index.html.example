@@ -718,6 +718,43 @@
     cursor: pointer;
   }
   .auth-error-banner .banner-action:hover { background: rgba(255,255,255,0.15); }
+<!-- shared-mode -->
+
+  /* ══════════════════════════════
+     SHARED MODE
+     body[data-apps]: loading, ready, empty, denied, expired or unavailable
+  ══════════════════════════════ */
+  body:not([data-apps="ready"]) .org-row,
+  body:not([data-apps="ready"]) .section-heading-count { visibility: hidden; }
+  body:not([data-apps="ready"]) .app-pills,
+  body:not([data-apps="ready"]) .cards-grid,
+  body:not([data-apps="ready"]):not([data-apps="loading"]) .welcome-card { display: none; }
+  body[data-apps="ready"] .apps-notice { display: none; }
+  .apps-notice {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 32px 24px;
+    margin-bottom: 48px;
+    text-align: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  }
+  .apps-notice-title { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; color: var(--text-head); }
+  .apps-notice-text { font-size: 14px; line-height: 1.6; max-width: 520px; margin: 8px auto 0; }
+  .apps-notice-btn {
+    margin-top: 18px;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .apps-notice [hidden] { display: none; }
+<!-- /shared-mode -->
 </style>
 </head>
 <body>
@@ -1106,6 +1143,14 @@
 
   </div>
 
+<!-- shared-mode -->
+  <div class="apps-notice" id="apps-notice" role="status">
+    <div class="apps-notice-title" id="apps-notice-title">Loading your apps...</div>
+    <p class="apps-notice-text" id="apps-notice-text" hidden></p>
+    <button type="button" class="apps-notice-btn" id="apps-notice-btn" hidden></button>
+  </div>
+
+<!-- /shared-mode -->
   <!-- Quick Start -->
   <div class="section-heading">
     <span class="section-heading-label">Quick Start</span>
@@ -1273,6 +1318,13 @@
     function logoutAll() {
         const btn = document.getElementById("auth-btn");
         if (btn) { btn.disabled = true; btn.textContent = "Logging out..."; }
+<!-- shared-mode -->
+        // The shared portal is itself behind sign-in, so the person lands on the
+        // login page: no "logged out" flag, or its toast would greet the next sign-in.
+        clearMarker();
+        window.location.href = sharedSignOutUrl();
+        return;
+<!-- /shared-mode -->
         sessionStorage.setItem("foss_just_logged_out", "1");
         // Clear eagerly — if the 3-layer chain aborts mid-flight
         // the portal correctly shows "Login" on return instead of
@@ -1397,6 +1449,119 @@
         }
     }
 
+<!-- shared-mode -->
+    // --------------------------------------------------------------
+    // Shared mode: one page for several organizations
+    //
+    // Every app tile is an inert <template data-app>. /api/smb answers which of
+    // them the signed-in person's organization has, and where. The server decides
+    // that from the session alone, so nothing is sent along.
+    // --------------------------------------------------------------
+    const appTemplates = (parent) => [...document.querySelectorAll(parent + " template[data-app]")];
+    const pillTemplates = appTemplates(".app-pills");
+    const cardTemplates = appTemplates(".cards-grid");
+
+    function sharedSignOutUrl() {
+        const endSession = cfg.cognitoLogout
+            + "?client_id=" + encodeURIComponent(cfg.cognitoClientId)
+            + "&post_logout_redirect_uri=" + encodeURIComponent(cfg.portal + "/");
+        return "/oauth2/sign_out?rd=" + encodeURIComponent(endSession);
+    }
+
+    async function fetchOrganization() {
+        try {
+            const res = await fetch("/api/smb", {
+                credentials: "include",
+                cache: "no-store",
+                redirect: "manual",
+                headers: { "Accept": "application/json" }
+            });
+            // Without a session the edge answers 401, or a redirect to the login.
+            if (res.status === 401 || res.type === "opaqueredirect") return { state: "expired" };
+            if (res.status === 403) return { state: "denied" };
+            if (!res.ok) return { state: "unavailable" };
+            const { name, apps } = await res.json();
+            const cards = cardTemplates.filter((template) => Object.hasOwn(apps, template.dataset.app));
+            return { state: cards.length ? "ready" : "empty", name: textOrEmpty(name), apps };
+        } catch (e) {
+            return { state: "unavailable" };
+        }
+    }
+
+    function fillTemplates(parent, templates, apps) {
+        const elements = templates
+            .filter((template) => Object.hasOwn(apps, template.dataset.app))
+            .map((template) => {
+                const element = template.content.firstElementChild.cloneNode(true);
+                // The tile knows the path inside the app, the server the address.
+                if (element.href) element.href = new URL(new URL(element.href).pathname, apps[template.dataset.app]).href;
+                return element;
+            });
+        document.querySelector(parent).replaceChildren(...elements);
+    }
+
+    const APPS_NOTICES = {
+        loading: { title: "Loading your apps..." },
+        empty: {
+            title: "No apps yet",
+            text: "Your organization has no apps here yet. Please contact your administrator."
+        },
+        denied: {
+            title: "No access with this account",
+            text: "You are signed in, but your organization does not have access to these apps at the moment. Please contact your administrator, or sign in with another account.",
+            label: SWITCH_ACCOUNT_LABEL,
+            onClick: logoutAll
+        },
+        expired: {
+            title: "Your session has ended",
+            text: "Please sign in again to see your apps.",
+            label: "Sign in",
+            onClick: loginAll
+        },
+        unavailable: {
+            title: "Your apps can't be loaded right now",
+            text: "This is usually temporary. Please try again in a moment.",
+            label: "Try again",
+            onClick: () => window.location.reload()
+        }
+    };
+
+    function showAppsState({ state, name = "", apps = {} }) {
+        fillTemplates(".app-pills", pillTemplates, apps);
+        fillTemplates(".cards-grid", cardTemplates, apps);
+        syncAppCount();
+        document.querySelector(".org-name").textContent = name;
+
+        const { title = "", text = "", label = "", onClick = null } = APPS_NOTICES[state] || {};
+        document.getElementById("apps-notice-title").textContent = title;
+        const textElement = document.getElementById("apps-notice-text");
+        textElement.textContent = text;
+        textElement.hidden = !text;
+        const button = document.getElementById("apps-notice-btn");
+        button.textContent = label;
+        button.hidden = !label;
+        button.onclick = onClick;
+        document.body.dataset.apps = state;
+    }
+
+    // True when the rest of the page may go on. Someone without a session or an
+    // organization is not asked for an email address.
+    async function loadOrganization() {
+        showAppsState({ state: "loading" });
+        const organization = await fetchOrganization();
+        showAppsState(organization);
+        if (organization.state === "ready" || organization.state === "empty") return true;
+        if (organization.state === "expired") {
+            clearMarker();
+            showLoginButton();
+        } else {
+            showLogoutButton(SWITCH_ACCOUNT_LABEL);
+            await refreshSignedInUser();
+        }
+        return false;
+    }
+
+<!-- /shared-mode -->
     // --------------------------------------------------------------
     // Launchpad email collection state machine
     // --------------------------------------------------------------
@@ -1783,6 +1948,9 @@
         // stale count must not sit on screen for it.
         syncAppCount();
 
+<!-- shared-mode -->
+        if (!(await loadOrganization())) return;
+<!-- /shared-mode -->
         const loggedIn = await detectAuthState();
         setButtonState(loggedIn);
         consumeAuthFlags(loggedIn);
@@ -1813,6 +1981,9 @@
     window.addEventListener("pageshow", async (event) => {
         if (event.persisted) {
             showSignedInUser(null);
+<!-- shared-mode -->
+            if (!(await loadOrganization())) return;
+<!-- /shared-mode -->
             const loggedIn = await detectAuthState();
             setButtonState(loggedIn);
             if (loggedIn) await refreshSignedInUser();

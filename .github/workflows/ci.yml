@@ -41,6 +41,7 @@ jobs:
     env:
       LANDING_PAGE: .rendered/with-idp.html
       LANDING_PAGE_NO_IDP: .rendered/without-idp.html
+      LANDING_PAGE_SHARED: .rendered/shared.html
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -54,6 +55,7 @@ jobs:
           mkdir -p .rendered
           ./render-page.sh "$IMAGE" fixtures/browser.env > "$LANDING_PAGE"
           ./render-page.sh "$IMAGE" fixtures/browser-no-idp.env > "$LANDING_PAGE_NO_IDP"
+          ./render-page.sh "$IMAGE" fixtures/browser-shared.env > "$LANDING_PAGE_SHARED"
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
