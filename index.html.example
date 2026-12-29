@@ -1511,8 +1511,19 @@
     function setSeatLink(id, url) {
         const a = document.getElementById(id);
         if (!a) return;
+        // Only accept http(s) (or a same-origin relative path): the seat links
+        // come from /api/seat, so never let a javascript:/data: URL reach href.
+        let safe = null;
         if (url) {
-            a.href = url;
+            try {
+                const u = new URL(url, location.origin);
+                if (u.protocol === "http:" || u.protocol === "https:") safe = u.href;
+            } catch (e) {
+                safe = null;
+            }
+        }
+        if (safe) {
+            a.href = safe;
             a.hidden = false;
         } else {
             a.removeAttribute("href");
