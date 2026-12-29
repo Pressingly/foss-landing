@@ -499,6 +499,13 @@
   }
   .signed-in-mpass { color: #9fb0cc; font-size: 12px; white-space: nowrap; }
   .signed-in-mpass-id { color: #c7d2e4; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .signed-in-seat { color: #9fb0cc; font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .seat-link {
+    color: #cfe0ff; text-decoration: none; font-weight: 500;
+    border: 1px solid var(--hero-border); border-radius: 6px;
+    padding: 1px 8px; white-space: nowrap;
+  }
+  .seat-link:hover { color: #fff; border-color: var(--accent); }
   .signed-in-avatar {
     flex: none;
     width: 32px;
@@ -837,6 +844,11 @@
       <div class="signed-in-text">
         <span id="signed-in-name" class="signed-in-name"></span>
         <span id="signed-in-mpass" class="signed-in-mpass">mPass ID <span id="signed-in-mpass-id" class="signed-in-mpass-id"></span></span>
+        <span id="signed-in-seat" class="signed-in-seat" hidden>
+          <span id="seat-status-label"></span>
+          <a id="seat-get-link" class="seat-link" hidden target="_blank" rel="noopener noreferrer">Get Appbox</a>
+          <a id="seat-manage-link" class="seat-link" hidden target="_blank" rel="noopener noreferrer">Manage</a>
+        </span>
       </div>
       <span id="signed-in-avatar" class="signed-in-avatar" aria-hidden="true">
         <span id="signed-in-initials"></span>
@@ -1628,6 +1640,62 @@
         document.getElementById("signed-in-avatar").classList.toggle("has-initials", Boolean(initials));
     }
 
+    // Appbox seat (DISTRI-4199). Read the signed-in person's seat from
+    // /api/seat (keyed by X-Auth-Request-User on the edge, not the mPass id) and
+    // show it in the signed-in panel. The route is 404 where seats are off, so
+    // any non-200 or malformed body simply hides the line -- a portal without
+    // seats renders exactly as before.
+    async function refreshSeat() {
+        let seat = null;
+        try {
+            const res = await fetch("/api/seat", { credentials: "include", cache: "no-store", redirect: "manual" });
+            if (res.ok) seat = await res.json();
+        } catch (e) {
+            seat = null;
+        }
+        showSeat(seat);
+    }
+
+    function showSeat(seat) {
+        const el = document.getElementById("signed-in-seat");
+        if (!el) return;
+        if (!seat || typeof seat.status !== "string") { el.hidden = true; return; }
+        const labels = {
+            active: "Appbox seat: Active",
+            ended: "Appbox seat: Ended",
+            none: "No Appbox seat",
+        };
+        const label = document.getElementById("seat-status-label");
+        label.textContent = labels[seat.status] || "";
+        el.hidden = !label.textContent;
+        const links = (seat && seat.links) || {};
+        setSeatLink("seat-get-link", links.get_appbox);
+        setSeatLink("seat-manage-link", links.manage);
+    }
+
+    function setSeatLink(id, url) {
+        const a = document.getElementById(id);
+        if (!a) return;
+        // Only accept http(s) (or a same-origin relative path): the seat links
+        // come from /api/seat, so never let a javascript:/data: URL reach href.
+        let safe = null;
+        if (url) {
+            try {
+                const u = new URL(url, location.origin);
+                if (u.protocol === "http:" || u.protocol === "https:") safe = u.href;
+            } catch (e) {
+                safe = null;
+            }
+        }
+        if (safe) {
+            a.href = safe;
+            a.hidden = false;
+        } else {
+            a.removeAttribute("href");
+            a.hidden = true;
+        }
+    }
+
     // `prefillEmail` is passed only by the "change it" control, so the user
     // corrects a typo instead of retyping the whole address -- the mistake is
     // usually one character, and retyping from scratch is how you get a second
@@ -1974,6 +2042,7 @@
                 document.getElementById("collect-reason").style.display = "block";
             }
             showSignedInUser(signedInIdentity(me));
+            refreshSeat();
         }
     });
 
@@ -1981,12 +2050,13 @@
     window.addEventListener("pageshow", async (event) => {
         if (event.persisted) {
             showSignedInUser(null);
+            showSeat(null);
 <!-- shared-mode -->
             if (!(await loadOrganization())) return;
 <!-- /shared-mode -->
             const loggedIn = await detectAuthState();
             setButtonState(loggedIn);
-            if (loggedIn) await refreshSignedInUser();
+            if (loggedIn) { await refreshSignedInUser(); refreshSeat(); }
         }
     });
 })();
